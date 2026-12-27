@@ -17,6 +17,7 @@ import com.foss.simpleshare.data.FileModel
 import com.foss.simpleshare.data.FileRepository
 import com.foss.simpleshare.data.fileModelFromPath
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
@@ -43,7 +44,15 @@ class BrowserViewModel(
     var loadedPath by mutableStateOf<String?>(null)
         private set
 
+    var isDeleting by mutableStateOf(false)
+        private set
+
+    /** Result of the last deletion until the screen has shown it, see [onDeletionReported]. */
+    var deletedCount by mutableStateOf<Int?>(null)
+        private set
+
     private var loadJob: Job? = null
+    private var lastRequest: Pair<String, Set<String>>? = null
 
     init {
         // Rotation keeps this object; the saved state only matters after process death.
@@ -69,6 +78,11 @@ class BrowserViewModel(
      * Also used for manual refresh (same semantics).
      */
     fun load(path: String, allowedExtensions: Set<String>) {
+        lastRequest = path to allowedExtensions
+        // The end of the deletion loads the last requested folder. Loading earlier could
+        // cache the size of a folder that is only partly deleted.
+        if (isDeleting) return
+
         loadJob?.cancel()
         loadJob = viewModelScope.launch {
             isLoading = true
@@ -80,16 +94,21 @@ class BrowserViewModel(
         }
     }
 
-    /**
-     * Delete [files] and report the number successfully removed via [onDeleted]
-     * (invoked on the main thread).
-     */
-    fun delete(files: List<FileModel>, onDeleted: (Int) -> Unit) {
+    /** Delete the selected files, clear the selection and reload the current folder. */
+    fun deleteSelection() {
+        if (isDeleting) return
+        isDeleting = true
         viewModelScope.launch {
-            // deleteFiles() hops to Dispatchers.IO internally; the continuation
-            // resumes on the main dispatcher.
-            onDeleted(repository.deleteFiles(files))
+            loadJob?.cancelAndJoin()
+            deletedCount = repository.deleteFiles(selectedFiles.toList())
+            selectedFiles.clear()
+            isDeleting = false
+            lastRequest?.let { (path, allowedExtensions) -> load(path, allowedExtensions) }
         }
+    }
+
+    fun onDeletionReported() {
+        deletedCount = null
     }
 
     /**

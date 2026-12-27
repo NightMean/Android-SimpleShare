@@ -159,9 +159,7 @@ fun FileBrowserScreen(
 
     // Deletion State
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
-    var isDeleting by remember { mutableStateOf(false) }
-
-    var deletedCount by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val deletedCount = browserViewModel.deletedCount
 
     // Logic States
     var searchQuery by remember { mutableStateOf("") }
@@ -217,20 +215,16 @@ fun FileBrowserScreen(
         }
     }
 
-    // Deletion Logic
+    LaunchedEffect(deletedCount) {
+        if (deletedCount != null) {
+            Toast.makeText(context, context.getString(R.string.toast_deleted, deletedCount), Toast.LENGTH_SHORT).show()
+            browserViewModel.onDeletionReported()
+        }
+    }
+
     fun onDeleteConfirmed() {
         showDeleteConfirmDialog = false
-        isDeleting = true
-
-        val filesToDelete = selectedFiles.toList() // Copy list
-
-        browserViewModel.delete(filesToDelete) { count ->
-            isDeleting = false
-            deletedCount = count
-            Toast.makeText(context, context.getString(R.string.toast_deleted, count), Toast.LENGTH_SHORT).show()
-            selectedFiles.clear()
-            refreshFiles()
-        }
+        browserViewModel.deleteSelection()
     }
 
     // Dialogs (Moved from derivedStateOf)
@@ -252,7 +246,7 @@ fun FileBrowserScreen(
         )
     }
         
-    if (isDeleting) {
+    if (browserViewModel.isDeleting) {
             AlertDialog(
             onDismissRequest = { }, // Prevent dismiss
             title = { Text(stringResource(R.string.deleting_title)) },

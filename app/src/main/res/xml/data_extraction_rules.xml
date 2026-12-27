@@ -1,9 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- "root" does not cover shared preferences, where the settings are stored. -->
 <data-extraction-rules>
     <cloud-backup>
         <include domain="root" />
+        <include domain="sharedpref" path="." />
     </cloud-backup>
     <device-transfer>
         <include domain="root" />
+        <include domain="sharedpref" path="." />
     </device-transfer>
 </data-extraction-rules>

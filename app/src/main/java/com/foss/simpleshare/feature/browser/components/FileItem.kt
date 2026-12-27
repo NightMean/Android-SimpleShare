@@ -299,13 +299,15 @@ fun FileThumbnail(
             
             // 2. Show GlideImage (Foreground Layer) -> Covers icon when loaded
             if (showThumbnail && (isImage || isVideo)) {
+                val lastModified = file.lastModified
                 com.bumptech.glide.integration.compose.GlideImage(
                     model = file.file,
                     contentDescription = "Thumbnail",
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize()
                 ) {
-                    it.override(256)
+                    // Glide knows a file only by its path; without the time, a replaced file keeps its old picture
+                    it.override(256).signature(com.bumptech.glide.signature.ObjectKey(lastModified))
                 }
             }
         }

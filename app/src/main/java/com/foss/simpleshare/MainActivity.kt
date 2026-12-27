@@ -142,7 +142,9 @@ class MainActivity : ComponentActivity() {
         // Validate Default Path Logic
         var showInvalidPathDialog by remember { mutableStateOf(false) }
 
-        LaunchedEffect(Unit) {
+        LaunchedEffect(hasPermission) {
+            // Without the permission, Android 9 and 10 report every folder as missing
+            if (!hasPermission) return@LaunchedEffect
             val file = File(settings.defaultPath)
             if (!file.exists() || !file.isDirectory) {
                 showInvalidPathDialog = true

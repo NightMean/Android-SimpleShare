@@ -70,6 +70,9 @@ class DragSelectController(
         // with Quick Open enabled that opens the file under the finger.
         if (quickOpenEnabled && !hasMovedBeyondTarget) {
             displayedFilesProvider().find { it.path == startPath }?.let(onQuickOpen)
+        } else {
+            // The last move can arrive in the same frame as the release
+            applySelection()
         }
         reset()
     }

@@ -136,20 +136,22 @@ class BrowserViewModel(
 
         pendingFolders.forEach { folder ->
             launch {
-                val size = if (folder.size == -1L) {
-                    repository.getCachedSize(folder.path)
+                // First, because the size can wait for the scans of large folders
+                if (folder.itemCount == -1) {
+                    val itemCount = repository.countChildren(folder.path)
+                    updateFolder(folder.path) { it.copy(itemCount = itemCount) }
+                }
+                if (folder.size == -1L) {
+                    val size = repository.getCachedSize(folder.path)
                         ?: repository.calculateAndCacheSize(folder.path)
-                } else folder.size
-
-                val itemCount = if (folder.itemCount == -1) {
-                    repository.countChildren(folder.path)
-                } else folder.itemCount
-
-                rawFiles = rawFiles.map { file ->
-                    if (file.path == folder.path) file.copy(size = size, itemCount = itemCount) else file
+                    updateFolder(folder.path) { it.copy(size = size) }
                 }
             }
         }
+    }
+
+    private fun updateFolder(path: String, change: (FileModel) -> FileModel) {
+        rawFiles = rawFiles.map { if (it.path == path) change(it) else it }
     }
 
     class Factory(private val repository: FileRepository) : ViewModelProvider.Factory {

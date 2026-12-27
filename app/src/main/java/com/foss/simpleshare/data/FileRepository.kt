@@ -21,7 +21,9 @@ class FileRepository(private val directoryCacheDao: DirectoryCacheDao? = null) {
 
         return root.listFiles()?.mapNotNull { file ->
             val isDirectory = file.isDirectory
-            val extension = file.extension.lowercase(Locale.getDefault())
+            // Locale-independent: the Turkish locale lowercases "GIF" to "gıf",
+            // which would then match neither the filter nor the MIME table.
+            val extension = file.extension.lowercase()
             
             // Allow directories OR if allowedExtensions is EMPTY (All Files) OR if extension is allowed
             if (isDirectory || allowedExtensions.isEmpty() || allowedExtensions.contains(extension)) {

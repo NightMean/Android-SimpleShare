@@ -28,6 +28,7 @@ class FileItemRenderTest {
         isDirectory = true,
         size = 2048L,
         extension = "",
+        lastModified = 1_000L,
         itemCount = itemCount,
         isSelected = true
     )

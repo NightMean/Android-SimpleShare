@@ -95,7 +95,7 @@ fun FileListItem(
             )
             if (!file.isDirectory) {
                 Text(
-                    text = "${formatFileSize(file.size)} • ${formatFileDate(LocalContext.current, file.file.lastModified())}",
+                    text = "${formatFileSize(file.size)} • ${formatFileDate(LocalContext.current, file.lastModified)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,

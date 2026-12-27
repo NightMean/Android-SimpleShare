@@ -22,12 +22,13 @@ class FileListOpsTest {
         lastModified: Long = 1_000L,
         extension: String = name.substringAfterLast('.', "")
     ): FileModel = FileModel(
-        file = File("/tmp/$name").apply { setLastModified(lastModified) },
+        file = File("/tmp/$name"),
         name = name,
         path = "/tmp/$name",
         isDirectory = isDirectory,
         size = size,
-        extension = extension
+        extension = extension,
+        lastModified = lastModified
     )
 
     // --- sortFiles ---
@@ -54,8 +55,8 @@ class FileListOpsTest {
     }
 
     @Test
-    fun `sort by date uses file lastModified`() {
-        val files = listOf(fileModel("old", lastModified = 1L), fileModel("new", lastModified = 2L))
+    fun `sort by date orders by modification time`() {
+        val files = listOf(fileModel("new", lastModified = 2L), fileModel("old", lastModified = 1L))
         val result = sortFiles(files, SortOption.DATE, ascending = true, foldersFirst = false)
         assertEquals(listOf("old", "new"), result.map { it.name })
     }

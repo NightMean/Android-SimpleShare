@@ -28,8 +28,8 @@ fun sortFiles(
         else files.sortedByDescending { it.name.lowercase(Locale.getDefault()) }
         SortOption.SIZE -> if (ascending) files.sortedBy { it.size }
         else files.sortedByDescending { it.size }
-        SortOption.DATE -> if (ascending) files.sortedBy { it.file.lastModified() }
-        else files.sortedByDescending { it.file.lastModified() }
+        SortOption.DATE -> if (ascending) files.sortedBy { it.lastModified }
+        else files.sortedByDescending { it.lastModified }
         SortOption.TYPE -> if (ascending) files.sortedBy { it.extension }
         else files.sortedByDescending { it.extension }
     }

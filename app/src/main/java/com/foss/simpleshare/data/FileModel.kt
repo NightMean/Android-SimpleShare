@@ -9,6 +9,7 @@ data class FileModel(
     val isDirectory: Boolean,
     val size: Long,
     val extension: String,
+    val lastModified: Long,
     val itemCount: Int = 0,
     val isSelected: Boolean = false
 )
@@ -32,6 +33,7 @@ fun fileModelFromPath(path: String): FileModel? {
         // -1L matches the "calculating..." placeholder used by FileRepository
         size = if (isDirectory) -1L else file.length(),
         extension = extension,
+        lastModified = file.lastModified(),
         itemCount = if (isDirectory) (file.listFiles()?.size ?: 0) else 0
     )
 }

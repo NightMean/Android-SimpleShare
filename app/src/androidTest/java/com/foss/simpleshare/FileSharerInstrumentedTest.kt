@@ -32,7 +32,8 @@ class FileSharerInstrumentedTest {
             path = file.absolutePath,
             isDirectory = false,
             size = file.length(),
-            extension = file.extension
+            extension = file.extension,
+            lastModified = file.lastModified()
         )
     }
 

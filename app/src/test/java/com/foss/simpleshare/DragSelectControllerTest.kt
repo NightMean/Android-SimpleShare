@@ -16,7 +16,8 @@ class DragSelectControllerTest {
         path = "/x/$name",
         isDirectory = isDirectory,
         size = 1L,
-        extension = ""
+        extension = "",
+        lastModified = 1L
     )
 
     private val a = file("a")

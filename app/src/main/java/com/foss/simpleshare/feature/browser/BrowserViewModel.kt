@@ -24,6 +24,10 @@ class BrowserViewModel(private val repository: FileRepository) : ViewModel() {
     var isLoading by mutableStateOf(true)
         private set
 
+    /** The folder that [rawFiles] belongs to; differs from the requested one while it loads. */
+    var loadedPath by mutableStateOf<String?>(null)
+        private set
+
     private var loadJob: Job? = null
 
     /**
@@ -37,6 +41,7 @@ class BrowserViewModel(private val repository: FileRepository) : ViewModel() {
             isLoading = true
             // Directory listing does disk I/O; keep it off the main thread
             rawFiles = repository.listFilesWithCachedSizes(path, allowedExtensions)
+            loadedPath = path
             isLoading = false
             resolveFolderDetails()
         }

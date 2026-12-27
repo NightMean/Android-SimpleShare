@@ -21,6 +21,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -90,6 +92,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -277,16 +280,21 @@ fun FileBrowserScreen(
 
 
     // Filter and Sort Logic (pure functions, see data/FileListOps.kt)
-    val displayedFiles by remember(rawFiles, searchQuery, sortOption, isSortAscending, sortFoldersFirst) {
-        derivedStateOf {
-            sortFiles(
-                files = filterBySearch(rawFiles, searchQuery),
-                option = sortOption,
-                ascending = isSortAscending,
-                foldersFirst = sortFoldersFirst
-            )
-        }
+    val displayedFiles = remember(rawFiles, searchQuery, sortOption, isSortAscending, sortFoldersFirst) {
+        sortFiles(
+            files = filterBySearch(rawFiles, searchQuery),
+            option = sortOption,
+            ascending = isSortAscending,
+            foldersFirst = sortFoldersFirst
+        )
     }
+
+    // The files that react to touch. Gesture handlers live longer than one list, so
+    // they must read the current list through this state. It is empty while another
+    // folder loads: the old rows stay on screen until then, but must not react.
+    val interactiveFiles by rememberUpdatedState(
+        if (browserViewModel.loadedPath == currentPath) displayedFiles else emptyList()
+    )
 
     // Handle Back Press
     val isAtRoot = File(currentPath).absolutePath == File(repository.getDefaultPath()).absolutePath
@@ -493,8 +501,8 @@ fun FileBrowserScreen(
 
                     // Select All
                     TooltipIconButton(onClick = { 
-                        if (displayedFiles.isNotEmpty()) {
-                             val filesToConsider = displayedFiles.filter { !it.isDirectory }
+                        if (interactiveFiles.isNotEmpty()) {
+                             val filesToConsider = interactiveFiles.filter { !it.isDirectory }
                              
                              // Optimization: Use a Set for fast lookup of selected paths
                              val selectedPathsSet = selectedFiles.map { it.path }.toHashSet()
@@ -623,15 +631,14 @@ fun FileBrowserScreen(
 
                 val dragSelectController = remember {
                     DragSelectController(
-                        displayedFilesProvider = { displayedFiles },
+                        displayedFilesProvider = { interactiveFiles },
                         selectedFiles = selectedFiles,
-                        onQuickOpen = { index -> openFile(displayedFiles[index]) }
+                        onQuickOpen = { file -> openFile(file) }
                     )
                 }
 
-                // Helper to get index from offset
-                fun getItemIndexFromOffset(offset: Offset): Int? {
-                    return if (isGridView) {
+                fun fileAtOffset(offset: Offset): FileModel? {
+                    val index = if (isGridView) {
                         gridItemIndexAtOffset(
                             gridState.layoutInfo, offset.x, offset.y,
                             leftPadding = with(density) { gridPadding.toPx() }
@@ -639,6 +646,7 @@ fun FileBrowserScreen(
                     } else {
                         listItemIndexAtOffset(listState.layoutInfo, offset.y)
                     }
+                    return index?.let { interactiveFiles.getOrNull(it) }
                 }
 
                 // Auto Scroll Logic
@@ -655,7 +663,7 @@ fun FileBrowserScreen(
                                  val speed = (topHotZone - dragSelectController.lastDragPosition!!.y) * 0.5f // rudimentary speed
                                  if (isGridView) gridState.scrollBy(-speed) else listState.scrollBy(-speed)
                                  // Update selection during scroll
-                                 dragSelectController.onDrag(dragSelectController.lastDragPosition!!, getItemIndexFromOffset(dragSelectController.lastDragPosition!!))
+                                 dragSelectController.onDrag(dragSelectController.lastDragPosition!!, fileAtOffset(dragSelectController.lastDragPosition!!))
                                  kotlinx.coroutines.delay(16)
                              }
                         } else if (y > bottomHotZone) {
@@ -663,7 +671,7 @@ fun FileBrowserScreen(
                                  val speed = (dragSelectController.lastDragPosition!!.y - bottomHotZone) * 0.5f
                                  if (isGridView) gridState.scrollBy(speed) else listState.scrollBy(speed)
                                  // Update selection during scroll
-                                 dragSelectController.onDrag(dragSelectController.lastDragPosition!!, getItemIndexFromOffset(dragSelectController.lastDragPosition!!))
+                                 dragSelectController.onDrag(dragSelectController.lastDragPosition!!, fileAtOffset(dragSelectController.lastDragPosition!!))
                                  kotlinx.coroutines.delay(16)
                             }
                         }
@@ -671,19 +679,22 @@ fun FileBrowserScreen(
                 }
 
                 // Update Selection Effect
-                LaunchedEffect(dragSelectController.dragStartInfo, dragSelectController.currentDragIndex) {
+                LaunchedEffect(dragSelectController.startPath, dragSelectController.currentPath) {
                     dragSelectController.applySelection()
                 }
 
                 var lastDragEndTime by remember { androidx.compose.runtime.mutableLongStateOf(0L) } // Debounce for click after drag
-                var pressedItemIndex by remember { androidx.compose.runtime.mutableIntStateOf(-1) }
+                var pressedPath by remember { mutableStateOf<String?>(null) }
+                // The file under the finger when it touched the screen. The list can change
+                // while it is down, and then the gesture must not act on another file.
+                var touchedPath by remember { mutableStateOf<String?>(null) }
                 var dragStartPosition by remember { mutableStateOf<Offset?>(null) }
                 val viewConfiguration = androidx.compose.ui.platform.LocalViewConfiguration.current
 
                 fun handleFileClickWithDebounce(file: FileModel) {
                      // If a drag/long-press is active OR just finished, ignore this click
                      // Lowered debounce to 50ms to ensure manual taps are registered
-                     if (!dragSelectController.isSelecting && System.currentTimeMillis() - lastDragEndTime > 50) {
+                     if (interactiveFiles.isNotEmpty() && !dragSelectController.isSelecting && System.currentTimeMillis() - lastDragEndTime > 50) {
                          handleFileClick(file)
                      }
                 }
@@ -691,22 +702,27 @@ fun FileBrowserScreen(
                 Box(
                     modifier = Modifier.fillMaxSize()
                         .pointerInput(isGridView) {
+                            awaitEachGesture {
+                                touchedPath = fileAtOffset(awaitFirstDown(requireUnconsumed = false).position)?.path
+                            }
+                        }
+                        .pointerInput(isGridView) {
                             detectTapGestures(
                                 onPress = { offset ->
-                                    val index = getItemIndexFromOffset(offset)
-                                    if (index != null && index >= 0 && index < displayedFiles.size) {
-                                        pressedItemIndex = index
+                                    val file = fileAtOffset(offset)
+                                    if (file != null) {
+                                        pressedPath = file.path
                                         try {
                                             tryAwaitRelease()
                                         } finally {
-                                            pressedItemIndex = -1
+                                            pressedPath = null
                                         }
                                     }
                                 },
                                 onTap = { offset ->
-                                    val index = getItemIndexFromOffset(offset)
-                                    if (index != null && index >= 0 && index < displayedFiles.size) {
-                                        handleFileClickWithDebounce(displayedFiles[index])
+                                    val file = fileAtOffset(offset)
+                                    if (file != null && file.path == touchedPath) {
+                                        handleFileClickWithDebounce(file)
                                     }
                                 }
                             )
@@ -714,14 +730,13 @@ fun FileBrowserScreen(
                         .pointerInput(isGridView, quickOpen) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = { offset ->
-                                    val index = getItemIndexFromOffset(offset)
-                                    if (index != null && index >= 0 && index < displayedFiles.size) {
-                                        val started = displayedFiles[index].let { !it.isDirectory }
-                                        if (started) {
+                                    val file = fileAtOffset(offset)
+                                    if (file != null && file.path == touchedPath) {
+                                        if (!file.isDirectory) {
                                             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                                         }
                                         dragStartPosition = offset
-                                        dragSelectController.onDragStart(index, offset)
+                                        dragSelectController.onDragStart(file, offset)
                                     }
                                 },
                                 onDragEnd = {
@@ -743,7 +758,7 @@ fun FileBrowserScreen(
                                     }
                                     if (moved) {
                                         dragSelectController.markMoved()
-                                        dragSelectController.onDrag(change.position, getItemIndexFromOffset(change.position))
+                                        dragSelectController.onDrag(change.position, fileAtOffset(change.position))
                                     }
                                 }
                             )
@@ -766,7 +781,7 @@ fun FileBrowserScreen(
                                 FileGridItem(
                                     file = file.copy(isSelected = isSelected),
                                     showThumbnail = showThumbnails,
-                                    isPressed = (index == pressedItemIndex)
+                                    isPressed = (file.path == pressedPath)
                                 )
                             }
                         }
@@ -786,7 +801,7 @@ fun FileBrowserScreen(
                                 FileListItem(
                                     file = file.copy(isSelected = isSelected),
                                     showThumbnail = showThumbnails,
-                                    isPressed = (index == pressedItemIndex),
+                                    isPressed = (file.path == pressedPath),
                                     onClick = { handleFileClickWithDebounce(file) }
                                 )
                             }

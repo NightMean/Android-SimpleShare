@@ -39,13 +39,27 @@ object FileSharer {
             }
 
             try {
-                context.startActivity(shareIntent)
+                startShareActivity(context, shareIntent)
             } catch (e: android.content.ActivityNotFoundException) {
                 Toast.makeText(context, context.getString(R.string.error_app_not_found), Toast.LENGTH_SHORT).show()
             }
         } catch (e: Exception) {
             Toast.makeText(context, context.getString(R.string.error_preparing_share, e.message), Toast.LENGTH_LONG).show()
             e.printStackTrace()
+        }
+    }
+
+    /**
+     * App updates can rename the chosen share activity. The app itself can still
+     * receive the files then, so retry with its package. Throws
+     * ActivityNotFoundException when the app has no share activity or is not installed.
+     */
+    private fun startShareActivity(context: Context, intent: Intent) {
+        try {
+            context.startActivity(intent)
+        } catch (e: android.content.ActivityNotFoundException) {
+            val packageName = intent.component?.packageName ?: throw e
+            context.startActivity(Intent(intent).setComponent(null).setPackage(packageName))
         }
     }
 

@@ -112,7 +112,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.withStarted
+import androidx.lifecycle.withResumed
 import com.foss.simpleshare.data.FileModel
 import com.foss.simpleshare.data.FileRepository
 import com.foss.simpleshare.data.SortOption
@@ -230,8 +230,9 @@ fun FileBrowserScreen(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(deletedCount) {
         if (deletedCount != null) {
-            // Android drops a toast from the background, so the result waits for the user
-            lifecycle.withStarted {
+            // Android drops a toast from the background, so the result waits for the user.
+            // It can do so before onStop, when the lifecycle is still STARTED.
+            lifecycle.withResumed {
                 Toast.makeText(context, context.getString(R.string.toast_deleted, deletedCount), Toast.LENGTH_SHORT).show()
                 browserViewModel.onDeletionReported()
             }

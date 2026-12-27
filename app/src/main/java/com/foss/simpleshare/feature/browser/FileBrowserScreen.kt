@@ -108,6 +108,8 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.foss.simpleshare.data.FileModel
 import com.foss.simpleshare.data.FileRepository
 import com.foss.simpleshare.data.SortOption
@@ -119,6 +121,7 @@ import com.foss.simpleshare.feature.browser.components.FileListItem
 import com.foss.simpleshare.utils.StorageUtils
 import com.foss.simpleshare.ui.components.rememberDrawablePainter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -196,22 +199,28 @@ fun FileBrowserScreen(
         }
     }
 
-    fun refreshFiles() {
-        browserViewModel.load(currentPath, allowedExtensions)
+    val coroutineScope = rememberCoroutineScope()
 
-        // Prune selection: Remove files that no longer exist on disk
-        val iterator = selectedFiles.iterator()
-        var removedCount = 0
-        while (iterator.hasNext()) {
-            val file = iterator.next()
-            if (!file.file.exists()) {
-                iterator.remove()
-                removedCount++
-            }
-        }
-
+    suspend fun removeMissingFromSelection() {
+        val removedCount = browserViewModel.removeMissingFromSelection()
         if (removedCount > 0) {
             Toast.makeText(context, context.getString(R.string.toast_selection_updated, removedCount), Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun refreshFiles() {
+        browserViewModel.load(currentPath, allowedExtensions)
+        coroutineScope.launch { removeMissingFromSelection() }
+    }
+
+    // Other apps can add or remove files while this one is in the background.
+    // The first start is skipped because the folder is loaded below anyway.
+    var wasStopped by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { wasStopped = true }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        if (wasStopped) {
+            wasStopped = false
+            refreshFiles()
         }
     }
 
@@ -322,19 +331,21 @@ fun FileBrowserScreen(
         }
     }
 
-    fun onProceedClick() {
-        if (checkLowStorage) {
-            val totalSize = selectedFiles.sumOf { it.size }
-            // Check the volume currently being browsed, not a hardcoded one
-            val availableSpace = StorageUtils.getAvailableStorage(currentPath)
+    var shareJob by remember { mutableStateOf<Job?>(null) }
 
-            if (availableSpace < totalSize) {
+    fun shareSelection(checkSpace: Boolean) {
+        if (shareJob?.isActive == true) return
+        shareJob = coroutineScope.launch {
+            // The target app could not open files that are gone
+            removeMissingFromSelection()
+            if (selectedFiles.isEmpty()) return@launch
+
+            // Check the volume currently being browsed, not a hardcoded one
+            if (checkSpace && StorageUtils.getAvailableStorage(currentPath) < selectedFiles.sumOf { it.size }) {
                 showLowSpaceDialog = true
             } else {
                 FileSharer.shareFiles(context, selectedFiles, targetAppPackageName)
             }
-        } else {
-            FileSharer.shareFiles(context, selectedFiles, targetAppPackageName)
         }
     }
 
@@ -362,8 +373,7 @@ fun FileBrowserScreen(
 
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState()
-    val coroutineScope = rememberCoroutineScope()
-    
+
     // Auto-scroll to top when sort options change
     LaunchedEffect(sortOption, isSortAscending, sortFoldersFirst) {
         if (isGridView) {
@@ -577,7 +587,7 @@ fun FileBrowserScreen(
         floatingActionButton = {
             if (selectedFiles.isNotEmpty()) {
                 androidx.compose.material3.ExtendedFloatingActionButton(
-                    onClick = { onProceedClick() },
+                    onClick = { shareSelection(checkSpace = checkLowStorage) },
                     icon = { Icon(Icons.Default.Share, contentDescription = stringResource(R.string.cd_share)) },
                     text = { 
                          Row(verticalAlignment = Alignment.CenterVertically) {
@@ -855,7 +865,7 @@ fun FileBrowserScreen(
                 TextButton(
                     onClick = {
                         showLowSpaceDialog = false
-                        FileSharer.shareFiles(context, selectedFiles, targetAppPackageName)
+                        shareSelection(checkSpace = false)
                     }
                 ) {
                     Text(stringResource(R.string.action_yes))

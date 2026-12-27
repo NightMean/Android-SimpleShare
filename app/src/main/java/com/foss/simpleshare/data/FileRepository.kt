@@ -67,6 +67,11 @@ class FileRepository(private val directoryCacheDao: DirectoryCacheDao? = null) {
             }
         }
 
+    /** Paths of those [files] that no longer exist on disk. */
+    suspend fun findMissing(files: List<FileModel>): Set<String> = withContext(Dispatchers.IO) {
+        files.filterNot { it.file.exists() }.mapTo(HashSet()) { it.path }
+    }
+
     /** Number of entries in a folder. */
     suspend fun countChildren(folderPath: String): Int = withContext(Dispatchers.IO) {
         // list() reads names only — cheaper than listFiles()

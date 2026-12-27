@@ -94,6 +94,18 @@ class BrowserViewModel(
         }
     }
 
+    /** Deselect files that no longer exist on disk. Returns how many were removed. */
+    suspend fun removeMissingFromSelection(): Int {
+        // A running deletion clears the selection itself.
+        if (isDeleting) return 0
+        val missingPaths = repository.findMissing(selectedFiles.toList())
+        if (isDeleting || missingPaths.isEmpty()) return 0
+
+        val previousSize = selectedFiles.size
+        selectedFiles.removeAll { it.path in missingPaths }
+        return previousSize - selectedFiles.size
+    }
+
     /** Delete the selected files, clear the selection and reload the current folder. */
     fun deleteSelection() {
         if (isDeleting) return

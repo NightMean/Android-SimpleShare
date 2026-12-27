@@ -22,6 +22,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -92,6 +94,9 @@ class MainActivity : ComponentActivity() {
                 else Screen.BROWSER
             )
         }
+        // Each visit to Settings starts with the stored values. Without this, edits that were
+        // saved with the screen can return after Setup has changed the same settings.
+        var settingsVisit by androidx.compose.runtime.saveable.rememberSaveable { mutableIntStateOf(0) }
         // The permission can be revoked before a saved screen is restored
         if (!hasPermission && currentScreen != Screen.SETUP && currentScreen != Screen.SETUP_APP_SELECTION) {
             currentScreen = Screen.SETUP
@@ -188,7 +193,10 @@ class MainActivity : ComponentActivity() {
                         allowedExtensions = allowedExtensions,
                         isGridView = isGridView,
                         onViewModeChange = { isGridView = it },
-                        onSettingsClick = { currentScreen = Screen.SETTINGS },
+                        onSettingsClick = {
+                            settingsVisit++
+                            currentScreen = Screen.SETTINGS
+                        },
                         sortOption = settings.sortOption,
                         isSortAscending = settings.isSortAscending,
                         sortFoldersFirst = settings.sortFoldersFirst,
@@ -207,7 +215,7 @@ class MainActivity : ComponentActivity() {
                     currentScreen = Screen.SETUP
                 }
             }
-            Screen.SETTINGS -> {
+            Screen.SETTINGS -> key(settingsVisit) {
                 SettingsScreen(
                     currentSettings = settings,
                     currentBrowserPath = currentPath,

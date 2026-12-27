@@ -1,8 +1,11 @@
 package com.foss.simpleshare.data
 
+import android.database.SQLException
+import android.util.Log
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -13,6 +16,11 @@ import kotlinx.coroutines.withContext
  * Supports cached folder size calculations via Room database.
  */
 class FileRepository(private val directoryCacheDao: DirectoryCacheDao? = null) {
+
+    // Folder scans are slow. Without a limit, one folder with many subfolders occupies all
+    // I/O threads, and sharing or opening another folder has to wait for them.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val scanDispatcher = Dispatchers.IO.limitedParallelism(4)
 
     /**
      * List files in the given path, filtered by allowed extensions.
@@ -90,11 +98,10 @@ class FileRepository(private val directoryCacheDao: DirectoryCacheDao? = null) {
         val folder = File(folderPath)
         if (!folder.exists()) return@withContext null
         
-        val cached = dao.getByPath(folderPath)
+        val cached = ignoringCacheErrors { dao.getByPath(folderPath) }
         // Validate cache by checking lastModified.
         // Known tradeoff: content changes that preserve the folder's mtime are not
-        // detected; mtime is updated by the OS whenever direct children change,
-        // which covers the realistic cases for this cache.
+        // detected; mtime is updated by the OS only when direct children change.
         if (cached != null && cached.lastModified == folder.lastModified()) {
             cached.size
         } else {
@@ -105,7 +112,7 @@ class FileRepository(private val directoryCacheDao: DirectoryCacheDao? = null) {
     /**
      * Calculate folder size recursively and cache the result.
      */
-    suspend fun calculateAndCacheSize(folderPath: String): Long = withContext(Dispatchers.IO) {
+    suspend fun calculateAndCacheSize(folderPath: String): Long = withContext(scanDispatcher) {
         val folder = File(folderPath)
         if (!folder.exists() || !folder.isDirectory) return@withContext 0L
         
@@ -115,13 +122,15 @@ class FileRepository(private val directoryCacheDao: DirectoryCacheDao? = null) {
         val size = getFolderSizeRecursive(folder)
         
         // Cache the result
-        directoryCacheDao?.insert(
-            DirectoryCache(
-                path = folderPath,
-                size = size,
-                lastModified = lastModified
+        ignoringCacheErrors {
+            directoryCacheDao?.insert(
+                DirectoryCache(
+                    path = folderPath,
+                    size = size,
+                    lastModified = lastModified
+                )
             )
-        )
+        }
         
         size
     }
@@ -131,6 +140,14 @@ class FileRepository(private val directoryCacheDao: DirectoryCacheDao? = null) {
      */
     suspend fun invalidateCache(folderPath: String) {
         directoryCacheDao?.deleteByPath(folderPath)
+    }
+
+    /** The cache is optional: a full disk, for example, must not close the app. */
+    private suspend fun <T> ignoringCacheErrors(action: suspend () -> T): T? = try {
+        action()
+    } catch (e: SQLException) {
+        Log.w(TAG, "The folder size cache is not available", e)
+        null
     }
 
     /**
@@ -154,7 +171,7 @@ class FileRepository(private val directoryCacheDao: DirectoryCacheDao? = null) {
         val parents = deleted.flatMapTo(HashSet()) { model ->
             generateSequence(model.file.parentFile) { it.parentFile }.map { it.absolutePath }
         }
-        parents.forEach { dao.deleteByPath(it) }
+        ignoringCacheErrors { parents.forEach { dao.deleteByPath(it) } }
     }
 
     /**
@@ -171,6 +188,10 @@ class FileRepository(private val directoryCacheDao: DirectoryCacheDao? = null) {
         // Also after a failure or when the app closes: files may already be gone.
         withContext(NonCancellable) { invalidateCacheAfterDelete(files) }
         deletedCount
+    }
+
+    private companion object {
+        const val TAG = "FileRepository"
     }
 }
 

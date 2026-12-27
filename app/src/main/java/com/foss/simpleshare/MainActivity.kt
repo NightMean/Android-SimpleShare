@@ -53,6 +53,7 @@ class MainActivity : ComponentActivity() {
         // instead of leaving a black strip below it on gesture-navigation devices.
         enableEdgeToEdge()
         prefs = getSharedPreferences(SettingsStore.PREFS_NAME, Context.MODE_PRIVATE)
+        requestMissingWritePermission()
 
         setContent {
             SimpleShareTheme {
@@ -283,6 +284,18 @@ class MainActivity : ComponentActivity() {
         } else {
             // For < Android 11 we rely on standard READ/WRITE permissions.
             checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    /**
+     * Android 9 and 10: installations that were granted read access before the app
+     * declared write access hold only the read half, so deleting fails. The system
+     * grants the other half of an already granted group without a dialog.
+     */
+    private fun requestMissingWritePermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R || !checkStoragePermission()) return
+        if (checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), 1001)
         }
     }
 

@@ -9,8 +9,9 @@
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" 
         tools:ignore="ScopedStorage" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-    <!-- Write is often needed for older androids if we were editing, but user said "read-only", basically sharing. 
-         However, for broad access on <11, READ_EXTERNAL_STORAGE is key. -->
+    <!-- Deleting files needs write access on Android 9 and 10; Android 11+ uses MANAGE_EXTERNAL_STORAGE.
+         Android 10 also needs requestLegacyExternalStorage below to allow java.io.File access. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />
     <!-- NOTE: POST_NOTIFICATIONS is intentionally not declared on main; nothing posts
          notifications here. The GPhotos-upload-detection branch must declare it AND
          request it at runtime (API 33+ silently drops notifications otherwise). -->
@@ -29,6 +30,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="SimpleShare"
         android:roundIcon="@mipmap/ic_launcher_round"
+        android:requestLegacyExternalStorage="true"
         android:supportsRtl="true"
         android:theme="@style/Theme.SimpleShare"
         android:enableOnBackInvokedCallback="true"

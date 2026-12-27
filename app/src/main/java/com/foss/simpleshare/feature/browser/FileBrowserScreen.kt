@@ -627,11 +627,13 @@ fun FileBrowserScreen(
                 val hapticFeedback = LocalHapticFeedback.current
                 val density = LocalDensity.current
                 val gridPadding = 8.dp
+                val touchSlop = androidx.compose.ui.platform.LocalViewConfiguration.current.touchSlop
 
                 val dragSelectController = remember {
                     DragSelectController(
                         displayedFilesProvider = { interactiveFiles },
                         selectedFiles = selectedFiles,
+                        touchSlop = touchSlop,
                         onQuickOpen = { file -> openFile(file) }
                     )
                 }
@@ -650,30 +652,17 @@ fun FileBrowserScreen(
 
                 // Auto Scroll Logic
                 LaunchedEffect(dragSelectController.isSelecting, dragSelectController.lastDragPosition) {
-                    if (dragSelectController.isSelecting && dragSelectController.lastDragPosition != null) {
+                    while (true) {
                         val viewportHeight = if (isGridView) gridState.layoutInfo.viewportSize.height else listState.layoutInfo.viewportSize.height
-                        val topHotZone = with(density) { 60.dp.toPx() }
-                        val bottomHotZone = viewportHeight - topHotZone
-
-                        val y = dragSelectController.lastDragPosition!!.y
-
-                        if (y < topHotZone) {
-                             while (dragSelectController.isSelecting && dragSelectController.lastDragPosition!!.y < topHotZone) {
-                                 val speed = (topHotZone - dragSelectController.lastDragPosition!!.y) * 0.5f // rudimentary speed
-                                 if (isGridView) gridState.scrollBy(-speed) else listState.scrollBy(-speed)
-                                 // Update selection during scroll
-                                 dragSelectController.onDrag(dragSelectController.lastDragPosition!!, fileAtOffset(dragSelectController.lastDragPosition!!))
-                                 kotlinx.coroutines.delay(16)
-                             }
-                        } else if (y > bottomHotZone) {
-                            while (dragSelectController.isSelecting && dragSelectController.lastDragPosition!!.y > bottomHotZone) {
-                                 val speed = (dragSelectController.lastDragPosition!!.y - bottomHotZone) * 0.5f
-                                 if (isGridView) gridState.scrollBy(speed) else listState.scrollBy(speed)
-                                 // Update selection during scroll
-                                 dragSelectController.onDrag(dragSelectController.lastDragPosition!!, fileAtOffset(dragSelectController.lastDragPosition!!))
-                                 kotlinx.coroutines.delay(16)
-                            }
-                        }
+                        val step = dragSelectController.autoScrollStep(
+                            viewportHeight = viewportHeight.toFloat(),
+                            edgeZone = with(density) { 60.dp.toPx() }
+                        )
+                        if (step == 0f) break
+                        if (isGridView) gridState.scrollBy(step) else listState.scrollBy(step)
+                        // Update selection during scroll
+                        dragSelectController.lastDragPosition?.let { dragSelectController.onDrag(it, fileAtOffset(it)) }
+                        kotlinx.coroutines.delay(16)
                     }
                 }
 
@@ -687,8 +676,6 @@ fun FileBrowserScreen(
                 // The file under the finger when it touched the screen. The list can change
                 // while it is down, and then the gesture must not act on another file.
                 var touchedPath by remember { mutableStateOf<String?>(null) }
-                var dragStartPosition by remember { mutableStateOf<Offset?>(null) }
-                val viewConfiguration = androidx.compose.ui.platform.LocalViewConfiguration.current
 
                 fun handleFileClickWithDebounce(file: FileModel) {
                      // If a drag/long-press is active OR just finished, ignore this click
@@ -734,7 +721,6 @@ fun FileBrowserScreen(
                                         if (!file.isDirectory) {
                                             hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
                                         }
-                                        dragStartPosition = offset
                                         dragSelectController.onDragStart(file, offset)
                                     }
                                 },
@@ -747,18 +733,7 @@ fun FileBrowserScreen(
                                     dragSelectController.onDragCancel()
                                 },
                                 onDrag = { change, _ ->
-                                    // Only treat as selection-drag once past touch slop;
-                                    // otherwise a long-press release becomes Quick Open.
-                                    val start = dragStartPosition
-                                    val moved = if (start != null) {
-                                        (change.position - start).getDistance() > viewConfiguration.touchSlop
-                                    } else {
-                                        true // Fallback if start not captured (should be impossible)
-                                    }
-                                    if (moved) {
-                                        dragSelectController.markMoved()
-                                        dragSelectController.onDrag(change.position, fileAtOffset(change.position))
-                                    }
+                                    dragSelectController.onDrag(change.position, fileAtOffset(change.position))
                                 }
                             )
                         }

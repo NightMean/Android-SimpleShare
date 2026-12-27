@@ -88,6 +88,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -117,6 +118,7 @@ import com.foss.simpleshare.data.FileModel
 import com.foss.simpleshare.data.FileRepository
 import com.foss.simpleshare.data.SortOption
 import com.foss.simpleshare.data.filterBySearch
+import com.foss.simpleshare.data.keepOrder
 import com.foss.simpleshare.data.sortFiles
 import com.foss.simpleshare.share.FileSharer
 import com.foss.simpleshare.feature.browser.components.FileGridItem
@@ -286,7 +288,7 @@ fun FileBrowserScreen(
 
 
     // Filter and Sort Logic (pure functions, see data/FileListOps.kt)
-    val displayedFiles = remember(rawFiles, searchQuery, sortOption, isSortAscending, sortFoldersFirst) {
+    val sortedFiles = remember(rawFiles, searchQuery, sortOption, isSortAscending, sortFoldersFirst) {
         sortFiles(
             files = filterBySearch(rawFiles, searchQuery),
             option = sortOption,
@@ -294,6 +296,17 @@ fun FileBrowserScreen(
             foldersFirst = sortFoldersFirst
         )
     }
+
+    // Folder sizes that arrive during a drag selection must not move the files: the range
+    // would then include files that the finger did not touch. The new order waits for the
+    // end of the drag.
+    var activeDragController by remember { mutableStateOf<DragSelectController?>(null) }
+    val isDragging = activeDragController?.isSelecting == true
+    val lastDisplayed = remember { arrayOf(emptyList<FileModel>()) }
+    val displayedFiles = remember(sortedFiles, isDragging) {
+        if (isDragging) keepOrder(sortedFiles, shown = lastDisplayed[0]) else sortedFiles
+    }
+    SideEffect { lastDisplayed[0] = displayedFiles }
 
     // The files that react to touch. Gesture handlers live longer than one list, so
     // they must read the current list through this state. It is empty while another
@@ -404,11 +417,9 @@ fun FileBrowserScreen(
     // visible item then, which hides the new first items above the screen. A list that the
     // user has scrolled keeps that behavior. This must run before the new order is measured,
     // so it cannot be a LaunchedEffect.
-    // During a drag selection the list follows its first item too: other rows under the
-    // finger would change the selected range.
-    var activeDragController by remember { mutableStateOf<DragSelectController?>(null) }
-    DisposableEffect(rawFiles) {
-        if (activeDragController?.isSelecting == true) return@DisposableEffect onDispose { }
+    // A drag keeps the order, and a request would stop its automatic scrolling.
+    DisposableEffect(rawFiles, isDragging) {
+        if (isDragging) return@DisposableEffect onDispose { }
         if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
             listState.requestScrollToItem(0)
         }

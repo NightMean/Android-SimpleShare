@@ -15,6 +15,15 @@ fun filterBySearch(files: List<FileModel>, query: String): List<FileModel> =
     else files.filter { it.name.contains(query, ignoreCase = true) }
 
 /**
+ * [files] in the order of [shown], or unchanged when the two lists do not hold the same files.
+ */
+fun keepOrder(files: List<FileModel>, shown: List<FileModel>): List<FileModel> {
+    val byPath = files.associateBy { it.path }
+    val ordered = shown.mapNotNull { byPath[it.path] }
+    return if (files.size == shown.size && ordered.size == files.size) ordered else files
+}
+
+/**
  * Sort files by the given criterion. Stable with respect to input order for ties.
  */
 fun sortFiles(

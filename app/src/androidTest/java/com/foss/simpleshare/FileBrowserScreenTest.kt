@@ -47,15 +47,22 @@ class FileBrowserScreenTest {
     private var currentPath by mutableStateOf(root.absolutePath)
     private var sortAscending by mutableStateOf(true)
     private var gridView by mutableStateOf(false)
+    private var sortOption = SortOption.NAME
+    private var foldersFirst = true
 
     /** Holds back the listing of folders that contain folders until it is completed. */
     private var listingGate: CompletableDeferred<Unit>? = null
+
+    /** Holds back calculated folder sizes until it is completed. */
+    private var sizeGate: CompletableDeferred<Unit>? = null
     private val repository = FileRepository(object : DirectoryCacheDao {
         override suspend fun getByPath(path: String): DirectoryCache? {
             listingGate?.await()
             return null
         }
-        override suspend fun insert(cache: DirectoryCache) = Unit
+        override suspend fun insert(cache: DirectoryCache) {
+            sizeGate?.await()
+        }
         override suspend fun deleteByPath(path: String) = Unit
     })
     private val viewModel = BrowserViewModel(repository, SavedStateHandle())
@@ -90,9 +97,9 @@ class FileBrowserScreenTest {
                 isGridView = gridView,
                 onViewModeChange = {},
                 onSettingsClick = {},
-                sortOption = SortOption.NAME,
+                sortOption = sortOption,
                 isSortAscending = sortAscending,
-                sortFoldersFirst = true,
+                sortFoldersFirst = foldersFirst,
                 onSortChange = { _, _, _ -> }
             )
         }
@@ -153,6 +160,41 @@ class FileBrowserScreenTest {
         }
         composeRule.onRoot().performTouchInput { up() }
         assertEquals(listOf("b.txt", "c.txt"), selectedNames())
+    }
+
+    @Test
+    fun folderSizesDuringDragDoNotChangeTheSelectedFiles() {
+        val folder = File(root, "sizes")
+        repeat(3) { File(folder, "large$it").apply { mkdirs() }.resolve("content").writeBytes(ByteArray(1_000)) }
+        (1..9).forEach { File(folder, "file$it").writeBytes(ByteArray(100 - it)) }
+        val gate = CompletableDeferred<Unit>().also { sizeGate = it }
+        gridView = true
+        sortOption = SortOption.SIZE
+        sortAscending = false
+        foldersFirst = false
+        currentPath = folder.absolutePath
+        showBrowser()
+        composeRule.waitUntilExactlyOneExists(hasText("file6"), 5_000)
+        val end = composeRule.onNodeWithText("file6").fetchSemanticsNode().boundsInRoot.center
+        touch("file2") { start ->
+            down(start)
+            advanceEventTime(1_000)
+            moveTo(end)
+        }
+        val dragged = (2..6).map { "file$it" }
+        assertEquals(dragged, selectedNames())
+
+        gate.complete(Unit)
+        composeRule.waitUntil(5_000) { viewModel.rawFiles.none { it.size == -1L } }
+        composeRule.onRoot().performTouchInput { moveBy(Offset(5f, 5f)) }
+        composeRule.waitForIdle()
+        composeRule.onRoot().performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertEquals(dragged, selectedNames())
+
+        // The new order applies now, and the list still starts at the top
+        fun top(name: String) = composeRule.onNodeWithText(name).fetchSemanticsNode().boundsInRoot.top
+        assertEquals(true, top("large0") < top("file9"))
     }
 
     @Test

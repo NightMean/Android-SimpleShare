@@ -403,7 +403,11 @@ fun FileBrowserScreen(
     // visible item then, which hides the new first items above the screen. A list that the
     // user has scrolled keeps that behavior. This must run before the new order is measured,
     // so it cannot be a LaunchedEffect.
+    // During a drag selection the list follows its first item too: other rows under the
+    // finger would change the selected range.
+    var activeDragController by remember { mutableStateOf<DragSelectController?>(null) }
     DisposableEffect(rawFiles) {
+        if (activeDragController?.isSelecting == true) return@DisposableEffect onDispose { }
         if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
             listState.requestScrollToItem(0)
         }
@@ -657,6 +661,10 @@ fun FileBrowserScreen(
                         touchSlop = touchSlop,
                         onQuickOpen = { file -> openFile(file) }
                     )
+                }
+                DisposableEffect(dragSelectController) {
+                    activeDragController = dragSelectController
+                    onDispose { activeDragController = null }
                 }
 
                 fun fileAtOffset(offset: Offset): FileModel? {

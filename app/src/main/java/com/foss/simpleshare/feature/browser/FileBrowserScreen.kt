@@ -125,7 +125,6 @@ import java.io.File
 
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.foss.simpleshare.R
 
 
@@ -134,10 +133,10 @@ import com.foss.simpleshare.R
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun FileBrowserScreen(
+    browserViewModel: BrowserViewModel,
     repository: FileRepository,
     currentPath: String,
     onPathChange: (String) -> Unit,
-    selectedFiles: androidx.compose.runtime.snapshots.SnapshotStateList<FileModel>,
     targetAppPackageName: String?,
     keepSelection: Boolean,
     showThumbnails: Boolean,
@@ -152,13 +151,9 @@ fun FileBrowserScreen(
     sortFoldersFirst: Boolean,
     onSortChange: (SortOption, Boolean, Boolean) -> Unit
 ) {
-    // File listing state is owned by the ViewModel (survives navigation and rotation)
-    val browserViewModel: BrowserViewModel = viewModel(
-        key = "browser",
-        factory = BrowserViewModel.Factory(repository)
-    )
     val rawFiles = browserViewModel.rawFiles
     val isLoading = browserViewModel.isLoading
+    val selectedFiles = browserViewModel.selectedFiles
 
     var showLowSpaceDialog by remember { mutableStateOf(false) }
 

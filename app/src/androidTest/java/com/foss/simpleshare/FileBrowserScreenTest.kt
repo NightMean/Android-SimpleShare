@@ -1,7 +1,6 @@
 package com.foss.simpleshare
 
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
@@ -12,13 +11,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.foss.simpleshare.data.DirectoryCache
 import com.foss.simpleshare.data.DirectoryCacheDao
-import com.foss.simpleshare.data.FileModel
 import com.foss.simpleshare.data.FileRepository
 import com.foss.simpleshare.data.SortOption
+import com.foss.simpleshare.feature.browser.BrowserViewModel
 import com.foss.simpleshare.feature.browser.FileBrowserScreen
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
@@ -44,7 +44,6 @@ class FileBrowserScreenTest {
         InstrumentationRegistry.getInstrumentation().targetContext.getExternalFilesDir(null),
         "browser-test"
     )
-    private val selectedFiles = mutableStateListOf<FileModel>()
     private var currentPath by mutableStateOf(root.absolutePath)
     private var sortAscending by mutableStateOf(true)
     private var gridView by mutableStateOf(false)
@@ -60,6 +59,7 @@ class FileBrowserScreenTest {
         override suspend fun deleteByPath(path: String) = Unit
         override suspend fun deleteByPathPrefix(pathPrefix: String) = Unit
     })
+    private val viewModel = BrowserViewModel(repository, SavedStateHandle())
 
     @Before
     fun createFolders() {
@@ -78,10 +78,10 @@ class FileBrowserScreenTest {
     private fun showBrowser() {
         composeRule.setContent {
             FileBrowserScreen(
+                browserViewModel = viewModel,
                 repository = repository,
                 currentPath = currentPath,
                 onPathChange = { currentPath = it },
-                selectedFiles = selectedFiles,
                 targetAppPackageName = "com.example.target",
                 keepSelection = true,
                 showThumbnails = false,
@@ -109,7 +109,7 @@ class FileBrowserScreenTest {
 
     private fun tap(name: String) = touch(name) { down(it); up() }
 
-    private fun selectedNames() = selectedFiles.map { it.name }
+    private fun selectedNames() = viewModel.selectedFiles.map { it.name }
 
     @Test
     fun tapAfterOpeningFolderSelectsFileInThatFolder() {

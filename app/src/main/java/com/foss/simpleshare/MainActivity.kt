@@ -30,14 +30,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.foss.simpleshare.data.AppDatabase
-import com.foss.simpleshare.data.FileModel
 import com.foss.simpleshare.data.FileRepository
-import com.foss.simpleshare.data.fileModelFromPath
 import com.foss.simpleshare.settings.AppSettings
 import com.foss.simpleshare.settings.SettingsStore
 import com.foss.simpleshare.settings.resolveAllowedExtensions
 import com.foss.simpleshare.ui.Screen
+import com.foss.simpleshare.feature.browser.BrowserViewModel
 import com.foss.simpleshare.feature.browser.FileBrowserScreen
 import com.foss.simpleshare.feature.settings.SettingsScreen
 import com.foss.simpleshare.feature.setup.SetupScreen
@@ -100,18 +100,9 @@ class MainActivity : ComponentActivity() {
             resolveAllowedExtensions(settings)
         }
 
-        // Hoisted selection state (shared across screens so selection survives navigation).
-        // Saved as path strings so the selection also survives configuration changes.
-        val selectedFiles = androidx.compose.runtime.saveable.rememberSaveable(
-            saver = androidx.compose.runtime.saveable.listSaver<
-                androidx.compose.runtime.snapshots.SnapshotStateList<FileModel>, String>(
-                save = { list -> list.map { it.path } },
-                restore = { paths ->
-                    androidx.compose.runtime.mutableStateListOf<FileModel>()
-                        .apply { addAll(paths.mapNotNull(::fileModelFromPath)) }
-                }
-            )
-        ) { androidx.compose.runtime.mutableStateListOf<FileModel>() }
+        // Listing, selection and deletion state; survives navigation and rotation.
+        val browserViewModel: BrowserViewModel = viewModel(factory = BrowserViewModel.Factory(repository))
+        val selectedFiles = browserViewModel.selectedFiles
 
         // UI State (Hoisted to persist across navigation)
         var isGridView by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
@@ -179,10 +170,10 @@ class MainActivity : ComponentActivity() {
             Screen.BROWSER -> {
                 if (hasPermission) {
                     FileBrowserScreen(
+                        browserViewModel = browserViewModel,
                         repository = repository,
                         currentPath = currentPath,
                         onPathChange = { newPath -> currentPath = newPath },
-                        selectedFiles = selectedFiles,
                         targetAppPackageName = settings.targetAppPackage,
                         keepSelection = settings.keepSelection,
                         showThumbnails = settings.showThumbnails,

@@ -57,7 +57,6 @@ class FileBrowserScreenTest {
         }
         override suspend fun insert(cache: DirectoryCache) = Unit
         override suspend fun deleteByPath(path: String) = Unit
-        override suspend fun deleteByPathPrefix(pathPrefix: String) = Unit
     })
     private val viewModel = BrowserViewModel(repository, SavedStateHandle())
 

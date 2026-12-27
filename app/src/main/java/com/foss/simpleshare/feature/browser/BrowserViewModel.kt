@@ -110,9 +110,12 @@ class BrowserViewModel(
     fun deleteSelection() {
         if (isDeleting) return
         isDeleting = true
+        // Copied before anything can suspend: a tap that arrives later must not add a file
+        // that the user did not confirm.
+        val confirmedFiles = selectedFiles.toList()
         viewModelScope.launch {
             loadJob?.cancelAndJoin()
-            deletedCount = repository.deleteFiles(selectedFiles.toList())
+            deletedCount = repository.deleteFiles(confirmedFiles)
             selectedFiles.clear()
             isDeleting = false
             lastRequest?.let { (path, allowedExtensions) -> load(path, allowedExtensions) }

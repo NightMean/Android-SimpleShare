@@ -155,30 +155,18 @@ class FileRepository(private val directoryCacheDao: DirectoryCacheDao? = null) {
             generateSequence(model.file.parentFile) { it.parentFile }.map { it.absolutePath }
         }
         parents.forEach { dao.deleteByPath(it) }
-        deleted.filter { it.isDirectory }.forEach { folder ->
-            // Drop the folder's own entry and every descendant's, so
-            // recreated subtrees don't resurrect stale cached sizes.
-            dao.deleteByPath(folder.path)
-            dao.deleteByPathPrefix(folder.path + "/")
-        }
     }
 
     /**
      * Delete a list of files. Returns the number of successfully deleted files.
+     * Folders are skipped: they cannot be selected, so a folder here has replaced a
+     * selected file, and the user did not confirm its contents.
      */
     suspend fun deleteFiles(files: List<FileModel>): Int = withContext(Dispatchers.IO) {
         var deletedCount = 0
         files.forEach { fileModel ->
             val file = fileModel.file
-            if (file.exists()) {
-                val success = if (file.isDirectory) {
-                    file.deleteRecursively()
-                } else {
-                    file.delete()
-                }
-                
-                if (success) deletedCount++
-            }
+            if (!file.isDirectory && file.delete()) deletedCount++
         }
         // Also after a failure or when the app closes: files may already be gone.
         withContext(NonCancellable) { invalidateCacheAfterDelete(files) }

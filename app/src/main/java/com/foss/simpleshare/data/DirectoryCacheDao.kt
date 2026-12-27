@@ -28,10 +28,4 @@ interface DirectoryCacheDao {
      */
     @Query("DELETE FROM directory_cache WHERE path = :path")
     suspend fun deleteByPath(path: String)
-    
-    /**
-     * Invalidate all cache entries that start with a prefix (for subtree invalidation).
-     */
-    @Query("DELETE FROM directory_cache WHERE path LIKE :pathPrefix || '%'")
-    suspend fun deleteByPathPrefix(pathPrefix: String)
 }

@@ -86,11 +86,15 @@ class MainActivity : ComponentActivity() {
             settingsStore.save(newSettings)
         }
 
-        var currentScreen by remember {
+        var currentScreen by androidx.compose.runtime.saveable.rememberSaveable {
             mutableStateOf(
                 if (!hasPermission || settings.targetAppPackage == null) Screen.SETUP
                 else Screen.BROWSER
             )
+        }
+        // The permission can be revoked before a saved screen is restored
+        if (!hasPermission && currentScreen != Screen.SETUP && currentScreen != Screen.SETUP_APP_SELECTION) {
+            currentScreen = Screen.SETUP
         }
 
         // Survives configuration changes (rotation) and process death restoration

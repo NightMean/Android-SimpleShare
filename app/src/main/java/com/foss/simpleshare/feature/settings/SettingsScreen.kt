@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,21 +54,21 @@ fun SettingsScreen(
     onReset: () -> Unit
 ) {
     val currentDefaultPath = currentSettings.defaultPath
-    var path by remember { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(
+    var path by rememberSaveable(stateSaver = androidx.compose.ui.text.input.TextFieldValue.Saver) { mutableStateOf(androidx.compose.ui.text.input.TextFieldValue(
         text = currentDefaultPath,
         selection = androidx.compose.ui.text.TextRange(currentDefaultPath.length)
     )) }
-    var selectedComponent by remember { mutableStateOf(currentSettings.targetAppPackage) }
-    var keepSelection by remember { mutableStateOf(currentSettings.keepSelection) }
-    var showThumbnails by remember { mutableStateOf(currentSettings.showThumbnails) }
-    var checkLowStorage by remember { mutableStateOf(currentSettings.checkLowStorage) }
-    var quickOpen by remember { mutableStateOf(currentSettings.quickOpen) }
-    var filterMode by remember { mutableStateOf(currentSettings.filterMode) }
-    var customExtensions by remember { mutableStateOf(currentSettings.customExtensions) }
-    var isPathError by remember { mutableStateOf(false) }
+    var selectedComponent by rememberSaveable { mutableStateOf(currentSettings.targetAppPackage) }
+    var keepSelection by rememberSaveable { mutableStateOf(currentSettings.keepSelection) }
+    var showThumbnails by rememberSaveable { mutableStateOf(currentSettings.showThumbnails) }
+    var checkLowStorage by rememberSaveable { mutableStateOf(currentSettings.checkLowStorage) }
+    var quickOpen by rememberSaveable { mutableStateOf(currentSettings.quickOpen) }
+    var filterMode by rememberSaveable { mutableStateOf(currentSettings.filterMode) }
+    var customExtensions by rememberSaveable { mutableStateOf(currentSettings.customExtensions) }
+    var isPathError by rememberSaveable { mutableStateOf(false) }
     
     // Internal Navigation State
-    var pageState by remember { mutableStateOf(SettingsPage.MAIN) }
+    var pageState by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
     
     val context = androidx.compose.ui.platform.LocalContext.current
     val uriHandler = LocalUriHandler.current
@@ -81,9 +82,9 @@ fun SettingsScreen(
     }
     
     // Warning Dialog Trigger
-    var showClearSelectionWarning by remember { mutableStateOf(false) }
+    var showClearSelectionWarning by rememberSaveable { mutableStateOf(false) }
 
-    var isCustomExtError by remember { mutableStateOf(false) }
+    var isCustomExtError by rememberSaveable { mutableStateOf(false) }
 
     // Reusable Validation Function
     fun validateAndSave(goBackAfterSave: Boolean = false) {
@@ -135,7 +136,7 @@ fun SettingsScreen(
                   filterMode != currentSettings.filterMode ||
                   customExtensions != currentSettings.customExtensions
                   
-    var showUnsavedDialog by remember { mutableStateOf(false) }
+    var showUnsavedDialog by rememberSaveable { mutableStateOf(false) }
 
     // Handle Back Press
     BackHandler {
@@ -172,15 +173,10 @@ fun SettingsScreen(
     
 
     // App Selection State
-    var searchQuery by remember { mutableStateOf("") }
-    var isSearchActive by remember { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var isSearchActive by rememberSaveable { mutableStateOf(false) }
     val focusRequester = remember { FocusRequester() }
 
-    LaunchedEffect(isSearchActive) {
-        if (isSearchActive) {
-            focusRequester.requestFocus()
-        }
-    }
     
     if (showClearSelectionWarning) {
         AlertDialog(
@@ -210,6 +206,8 @@ fun SettingsScreen(
             TopAppBar(
                 title = { 
                     if (pageState == SettingsPage.APP_SELECTION && isSearchActive) {
+                        // Here, because the field must exist first when a rotated screen restores the search
+                        LaunchedEffect(Unit) { focusRequester.requestFocus() }
                         TextField(
                             value = searchQuery,
                             onValueChange = { searchQuery = it },

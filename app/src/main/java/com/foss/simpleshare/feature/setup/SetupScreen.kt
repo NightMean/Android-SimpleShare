@@ -37,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,18 +78,12 @@ fun SetupScreen(
         val appRepository = remember { AppRepository(context) }
         var apps by remember { mutableStateOf(emptyList<AppModel>()) }
         
-        var searchQuery by remember { mutableStateOf("") }
-        var isSearchActive by remember { mutableStateOf(false) }
+        var searchQuery by rememberSaveable { mutableStateOf("") }
+        var isSearchActive by rememberSaveable { mutableStateOf(false) }
         val focusRequester = remember { FocusRequester() }
 
         LaunchedEffect(Unit) {
             apps = appRepository.getShareableApps()
-        }
-        
-        LaunchedEffect(isSearchActive) {
-            if (isSearchActive) {
-                focusRequester.requestFocus()
-            }
         }
         
         Scaffold(
@@ -96,6 +91,8 @@ fun SetupScreen(
                  androidx.compose.material3.TopAppBar(
                      title = { 
                          if (isSearchActive) {
+                             // Here, because the field must exist first when a rotated screen restores the search
+                             LaunchedEffect(Unit) { focusRequester.requestFocus() }
                              TextField(
                                  value = searchQuery,
                                  onValueChange = { searchQuery = it },

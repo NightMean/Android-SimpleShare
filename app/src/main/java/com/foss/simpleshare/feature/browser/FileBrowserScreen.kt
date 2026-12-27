@@ -780,7 +780,8 @@ fun FileBrowserScreen(
                                 FileGridItem(
                                     file = file.copy(isSelected = isSelected),
                                     showThumbnail = showThumbnails,
-                                    isPressed = (file.path == pressedPath)
+                                    isPressed = (file.path == pressedPath),
+                                    onClick = { handleFileClickWithDebounce(file) }
                                 )
                             }
                         }

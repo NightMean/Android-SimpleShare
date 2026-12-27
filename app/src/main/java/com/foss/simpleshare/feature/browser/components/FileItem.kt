@@ -43,6 +43,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.indication
@@ -51,6 +55,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import kotlinx.coroutines.awaitCancellation
 import com.foss.simpleshare.data.FileModel
+
+/**
+ * Describes a row or tile to accessibility services. The screen handles touches in one
+ * gesture detector for the whole list, which those services cannot see.
+ */
+private fun Modifier.fileSemantics(file: FileModel, onClick: () -> Unit): Modifier =
+    semantics(mergeDescendants = true) {
+        if (!file.isDirectory) selected = file.isSelected
+        onClick {
+            onClick()
+            true
+        }
+    }
 
 @Composable
 fun FileListItem(
@@ -77,6 +94,7 @@ fun FileListItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .fileSemantics(file, onClick)
             .indication(interactionSource, androidx.compose.material3.ripple())
             .background(if (file.isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
             .padding(12.dp),
@@ -118,7 +136,8 @@ fun FileListItem(
         if (!file.isDirectory) {
             Checkbox(
                 checked = file.isSelected,
-                onCheckedChange = { onClick() }
+                onCheckedChange = { onClick() },
+                modifier = Modifier.semantics { contentDescription = file.name }
             )
         }
     }
@@ -128,7 +147,8 @@ fun FileListItem(
 fun FileGridItem(
     file: FileModel,
     showThumbnail: Boolean,
-    isPressed: Boolean
+    isPressed: Boolean,
+    onClick: () -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
 
@@ -148,6 +168,7 @@ fun FileGridItem(
     Card(
         modifier = Modifier
             .fillMaxWidth()
+            .fileSemantics(file, onClick)
             .padding(4.dp)
             .aspectRatio(1f)
             .indication(interactionSource, androidx.compose.material3.ripple())
@@ -185,7 +206,7 @@ fun FileGridItem(
              if (file.isSelected) {
                 Icon(
                     imageVector = Icons.Default.CheckCircle,
-                    contentDescription = "Selected",
+                    contentDescription = null, // The tile reports its selected state
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .align(Alignment.TopEnd)

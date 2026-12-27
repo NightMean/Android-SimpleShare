@@ -86,6 +86,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBarDefaults
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -396,6 +397,20 @@ fun FileBrowserScreen(
     LaunchedEffect(currentPath) {
         listState.scrollToItem(0)
         gridState.scrollToItem(0)
+    }
+
+    // Folder sizes that arrive later can reorder the list. A lazy list follows its first
+    // visible item then, which hides the new first items above the screen. A list that the
+    // user has scrolled keeps that behavior. This must run before the new order is measured,
+    // so it cannot be a LaunchedEffect.
+    DisposableEffect(rawFiles) {
+        if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
+            listState.requestScrollToItem(0)
+        }
+        if (gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0) {
+            gridState.requestScrollToItem(0)
+        }
+        onDispose { }
     }
 
     Scaffold(

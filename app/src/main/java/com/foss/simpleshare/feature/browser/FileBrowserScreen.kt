@@ -110,6 +110,8 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withStarted
 import com.foss.simpleshare.data.FileModel
 import com.foss.simpleshare.data.FileRepository
 import com.foss.simpleshare.data.SortOption
@@ -224,10 +226,14 @@ fun FileBrowserScreen(
         }
     }
 
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(deletedCount) {
         if (deletedCount != null) {
-            Toast.makeText(context, context.getString(R.string.toast_deleted, deletedCount), Toast.LENGTH_SHORT).show()
-            browserViewModel.onDeletionReported()
+            // Android drops a toast from the background, so the result waits for the user
+            lifecycle.withStarted {
+                Toast.makeText(context, context.getString(R.string.toast_deleted, deletedCount), Toast.LENGTH_SHORT).show()
+                browserViewModel.onDeletionReported()
+            }
         }
     }
 

@@ -69,15 +69,28 @@ fun computeGridScrollProgress(layout: LazyGridLayoutInfo): Pair<Float, Float> {
     return progress to fraction
 }
 
-/** Find the index of the list item occupying the given y offset, if any. */
-fun listItemIndexAtOffset(layout: LazyListLayoutInfo, y: Float): Int? =
-    layout.visibleItemsInfo.firstOrNull { item ->
-        y >= item.offset && y <= item.offset + item.size
+/**
+ * Find the index of the list item at [y], measured from the top of the list.
+ * Item offsets start after the top content padding, which [LazyListLayoutInfo]
+ * reports as a negative viewport start.
+ */
+fun listItemIndexAtOffset(layout: LazyListLayoutInfo, y: Float): Int? {
+    val contentY = y + layout.viewportStartOffset
+    return layout.visibleItemsInfo.firstOrNull { item ->
+        contentY >= item.offset && contentY < item.offset + item.size
     }?.index
+}
 
-/** Find the index of the grid item occupying the given x/y offset, if any. */
-fun gridItemIndexAtOffset(layout: LazyGridLayoutInfo, x: Float, y: Float): Int? =
-    layout.visibleItemsInfo.firstOrNull { item ->
-        x >= item.offset.x && x <= item.offset.x + item.size.width &&
-                y >= item.offset.y && y <= item.offset.y + item.size.height
+/**
+ * Find the index of the grid item at [x]/[y], measured from the top left of the grid.
+ * The layout info does not report the horizontal content padding, so the caller
+ * passes it as [leftPadding].
+ */
+fun gridItemIndexAtOffset(layout: LazyGridLayoutInfo, x: Float, y: Float, leftPadding: Float): Int? {
+    val contentX = x - leftPadding
+    val contentY = y + layout.viewportStartOffset
+    return layout.visibleItemsInfo.firstOrNull { item ->
+        contentX >= item.offset.x && contentX < item.offset.x + item.size.width &&
+                contentY >= item.offset.y && contentY < item.offset.y + item.size.height
     }?.index
+}

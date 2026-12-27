@@ -619,6 +619,7 @@ fun FileBrowserScreen(
                 // Drag Selection Logic — state machine lives in DragSelectController
                 val hapticFeedback = LocalHapticFeedback.current
                 val density = LocalDensity.current
+                val gridPadding = 8.dp
 
                 val dragSelectController = remember {
                     DragSelectController(
@@ -631,7 +632,10 @@ fun FileBrowserScreen(
                 // Helper to get index from offset
                 fun getItemIndexFromOffset(offset: Offset): Int? {
                     return if (isGridView) {
-                        gridItemIndexAtOffset(gridState.layoutInfo, offset.x, offset.y)
+                        gridItemIndexAtOffset(
+                            gridState.layoutInfo, offset.x, offset.y,
+                            leftPadding = with(density) { gridPadding.toPx() }
+                        )
                     } else {
                         listItemIndexAtOffset(listState.layoutInfo, offset.y)
                     }
@@ -750,7 +754,7 @@ fun FileBrowserScreen(
                             state = gridState,
                             userScrollEnabled = !dragSelectController.isSelecting, // Prevent scroll interference during drag
                             columns = GridCells.Adaptive(minSize = 100.dp),
-                            contentPadding = PaddingValues(8.dp),
+                            contentPadding = PaddingValues(gridPadding),
                             modifier = Modifier.fillMaxSize()
                         ) {
                             items(

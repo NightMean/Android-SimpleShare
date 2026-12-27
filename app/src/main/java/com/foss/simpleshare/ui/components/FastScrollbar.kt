@@ -41,38 +41,43 @@ fun FastScrollbar(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val trackHeight = constraints.maxHeight.toFloat()
         val minThumbHeight = with(LocalDensity.current) { 48.dp.toPx() }
-        
+
+        // The track can be shorter than the minimum thumb in very short windows.
+        fun thumbHeight(fraction: Float) =
+            (trackHeight * fraction).coerceAtLeast(minThumbHeight).coerceAtMost(trackHeight)
+
+        // Drag handling must survive list and size changes: restarting the gesture
+        // would skip onDragEnd and leave the bubble on screen.
+        val onDragTo by rememberUpdatedState { y: Float ->
+            currentYState.value = y.coerceIn(0f, trackHeight)
+
+            val thumb = thumbHeight(scrollState.value.second)
+            val travelDistance = trackHeight - thumb
+            val progress =
+                if (travelDistance > 0f) ((currentYState.value - thumb / 2) / travelDistance).coerceIn(0f, 1f)
+                else 0f
+            onScrollTo(progress)
+
+            if (getLabelForIndex != null) {
+                currentLetterState.value = getLabelForIndex((progress * (listSize - 1)).toInt())
+            }
+        }
+
         Box(
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(end = 2.dp)
                 .width(32.dp) 
                 .fillMaxHeight()
-                .pointerInput(listSize, trackHeight, scrollState) {
+                .pointerInput(Unit) {
                     detectVerticalDragGestures(
                         onDragStart = { offset ->
                             isDraggingState.value = true
-                            currentYState.value = offset.y.coerceIn(0f, trackHeight)
+                            currentYState.value = offset.y.coerceIn(0f, size.height.toFloat())
                         },
                         onDragEnd = { isDraggingState.value = false },
                         onDragCancel = { isDraggingState.value = false },
-                        onVerticalDrag = { change, _ ->
-                            val y = change.position.y.coerceIn(0f, trackHeight)
-                            currentYState.value = y
-                            
-                            val (_, fraction) = scrollState.value
-                            val thumbHeight = (trackHeight * fraction).coerceAtLeast(minThumbHeight)
-                            val travelDistance = trackHeight - thumbHeight
-                            
-                            val rawProgress = (y - thumbHeight / 2) / travelDistance
-                            val progress = rawProgress.coerceIn(0f, 1f)
-                            onScrollTo(progress)
-                            
-                            if (getLabelForIndex != null) {
-                                val index = (progress * (listSize - 1)).toInt()
-                                currentLetterState.value = getLabelForIndex(index)
-                            }
-                        }
+                        onVerticalDrag = { change, _ -> onDragTo(change.position.y) }
                     )
                 }
         ) {
@@ -82,7 +87,7 @@ fun FastScrollbar(
                       .width(4.dp)
                       .layout { measurable, constraints ->
                           val (progress, fraction) = scrollState.value
-                          val thumbHeightValue = (trackHeight * fraction).coerceAtLeast(minThumbHeight)
+                          val thumbHeightValue = thumbHeight(fraction)
                           
                           val placeable = measurable.measure(
                               constraints.copy(
@@ -135,7 +140,7 @@ private fun FastScrollBubble(
     if (isDragging && currentLetter != null) {
         val bubbleSize = 64.dp
         val bubbleSizePx = with(LocalDensity.current) { bubbleSize.toPx() }
-        val bubbleY = (currentY - bubbleSizePx / 2f).coerceIn(0f, trackHeight - bubbleSizePx) 
+        val bubbleY = (currentY - bubbleSizePx / 2f).coerceIn(0f, (trackHeight - bubbleSizePx).coerceAtLeast(0f))
         
         Box(
             modifier = Modifier

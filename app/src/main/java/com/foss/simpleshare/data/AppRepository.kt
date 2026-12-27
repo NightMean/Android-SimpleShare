@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class AppRepository(private val context: Context) {
 
@@ -11,7 +13,8 @@ class AppRepository(private val context: Context) {
         const val TAG = "AppRepository"
     }
 
-    fun getShareableApps(): List<AppModel> {
+    /** Loads the label and icon of every app that accepts shared files; this takes a while, so it runs on the I/O dispatcher. */
+    suspend fun getShareableApps(): List<AppModel> = withContext(Dispatchers.IO) {
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "*/*" // Use */* to ensure we find ALL apps (like Google Drive, primitive file handlers, etc)
             addCategory(Intent.CATEGORY_DEFAULT)
@@ -37,7 +40,7 @@ class AppRepository(private val context: Context) {
             emptyList()
         }
 
-        return resolveInfos.mapNotNull { resolveInfo ->
+        resolveInfos.mapNotNull { resolveInfo ->
             val activityInfo = resolveInfo.activityInfo ?: return@mapNotNull null
             val packageName = activityInfo.packageName
             

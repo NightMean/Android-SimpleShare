@@ -10,6 +10,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -73,5 +74,8 @@ class BrowserViewModelDeleteTest {
 
         assertEquals(1, viewModel.deletedCount)
         assertEquals(listOf(false, true), listOf(confirmed.exists(), selectedLater.exists()))
+
+        // The list that is loaded after the deletion must not outlive the main dispatcher
+        viewModel.viewModelScope.coroutineContext.job.cancelAndJoin()
     }
 }

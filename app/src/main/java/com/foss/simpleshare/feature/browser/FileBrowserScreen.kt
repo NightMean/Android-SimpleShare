@@ -289,9 +289,9 @@ fun FileBrowserScreen(
 
     // The files that react to touch. Gesture handlers live longer than one list, so
     // they must read the current list through this state. It is empty while another
-    // folder loads: the old rows stay on screen until then, but must not react.
+    // folder or filter loads: the old rows stay on screen until then, but must not react.
     val interactiveFiles by rememberUpdatedState(
-        if (browserViewModel.loadedPath == currentPath) displayedFiles else emptyList()
+        if (browserViewModel.loadedRequest == (currentPath to allowedExtensions)) displayedFiles else emptyList()
     )
 
     // Handle Back Press

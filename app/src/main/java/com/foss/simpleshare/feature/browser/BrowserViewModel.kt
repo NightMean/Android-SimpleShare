@@ -40,8 +40,8 @@ class BrowserViewModel(
     var isLoading by mutableStateOf(true)
         private set
 
-    /** The folder that [rawFiles] belongs to; differs from the requested one while it loads. */
-    var loadedPath by mutableStateOf<String?>(null)
+    /** The folder and extension filter that [rawFiles] belongs to; differs from the requested ones during a load. */
+    var loadedRequest by mutableStateOf<Pair<String, Set<String>>?>(null)
         private set
 
     var isDeleting by mutableStateOf(false)
@@ -88,7 +88,7 @@ class BrowserViewModel(
             isLoading = true
             // Directory listing does disk I/O; keep it off the main thread
             rawFiles = repository.listFilesWithCachedSizes(path, allowedExtensions)
-            loadedPath = path
+            loadedRequest = path to allowedExtensions
             isLoading = false
             resolveFolderDetails()
         }

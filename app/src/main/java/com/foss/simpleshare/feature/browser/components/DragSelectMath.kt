@@ -45,9 +45,8 @@ fun syncSelection(
     currentSelection.removeAll { it.path !in targetPaths }
 
     // 2. Add items newly selected
-    targetPaths.forEach { path ->
-        if (currentSelection.none { it.path == path }) {
-            sourceFiles.find { it.path == path }?.let { currentSelection.add(it) }
-        }
+    val missingPaths = targetPaths - currentPaths
+    if (missingPaths.isNotEmpty()) {
+        currentSelection.addAll(sourceFiles.filter { it.path in missingPaths })
     }
 }

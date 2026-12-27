@@ -3,6 +3,9 @@ package com.foss.simpleshare.data
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -52,18 +55,22 @@ class FileRepository(private val directoryCacheDao: DirectoryCacheDao? = null) {
      * Folders with valid cache get their cached size immediately.
      * Folders without cache get -1L (placeholder for async calculation).
      */
-    suspend fun listFilesWithCachedSizes(path: String, allowedExtensions: Set<String>): List<FileModel> {
-        val files = withContext(Dispatchers.IO) { listFiles(path, allowedExtensions) }
-
-        // Apply cached sizes for folders
-        return files.map { file ->
-            if (file.isDirectory && file.size == -1L) {
-                val cachedSize = getCachedSize(file.path)
-                if (cachedSize != null) file.copy(size = cachedSize) else file
-            } else {
-                file
+    suspend fun listFilesWithCachedSizes(path: String, allowedExtensions: Set<String>): List<FileModel> =
+        withContext(Dispatchers.IO) {
+            listFiles(path, allowedExtensions).map { file ->
+                if (file.isDirectory && file.size == -1L) {
+                    val cachedSize = getCachedSize(file.path)
+                    if (cachedSize != null) file.copy(size = cachedSize) else file
+                } else {
+                    file
+                }
             }
         }
+
+    /** Number of entries in a folder. */
+    suspend fun countChildren(folderPath: String): Int = withContext(Dispatchers.IO) {
+        // list() reads names only — cheaper than listFiles()
+        File(folderPath).list()?.size ?: 0
     }
 
     fun getDefaultPath(): String {
@@ -73,17 +80,17 @@ class FileRepository(private val directoryCacheDao: DirectoryCacheDao? = null) {
     /**
      * Get cached size for a folder. Returns null if not cached.
      */
-    suspend fun getCachedSize(folderPath: String): Long? {
-        val dao = directoryCacheDao ?: return null
+    suspend fun getCachedSize(folderPath: String): Long? = withContext(Dispatchers.IO) {
+        val dao = directoryCacheDao ?: return@withContext null
         val folder = File(folderPath)
-        if (!folder.exists()) return null
+        if (!folder.exists()) return@withContext null
         
         val cached = dao.getByPath(folderPath)
         // Validate cache by checking lastModified.
         // Known tradeoff: content changes that preserve the folder's mtime are not
         // detected; mtime is updated by the OS whenever direct children change,
         // which covers the realistic cases for this cache.
-        return if (cached != null && cached.lastModified == folder.lastModified()) {
+        if (cached != null && cached.lastModified == folder.lastModified()) {
             cached.size
         } else {
             null
@@ -97,6 +104,9 @@ class FileRepository(private val directoryCacheDao: DirectoryCacheDao? = null) {
         val folder = File(folderPath)
         if (!folder.exists() || !folder.isDirectory) return@withContext 0L
         
+        // Read before the walk: a change during the walk then makes the entry stale
+        // instead of storing an incomplete size as valid.
+        val lastModified = folder.lastModified()
         val size = getFolderSizeRecursive(folder)
         
         // Cache the result
@@ -104,7 +114,7 @@ class FileRepository(private val directoryCacheDao: DirectoryCacheDao? = null) {
             DirectoryCache(
                 path = folderPath,
                 size = size,
-                lastModified = folder.lastModified()
+                lastModified = lastModified
             )
         )
         
@@ -119,15 +129,35 @@ class FileRepository(private val directoryCacheDao: DirectoryCacheDao? = null) {
     }
 
     /**
-     * Recursively calculate folder size.
+     * Recursively calculate folder size. Stops between folders when cancelled.
      */
-    private fun getFolderSizeRecursive(directory: File): Long {
+    private suspend fun getFolderSizeRecursive(directory: File): Long {
+        currentCoroutineContext().ensureActive()
         var length: Long = 0
         directory.listFiles()?.forEach { file ->
             length += if (file.isFile) file.length() else getFolderSizeRecursive(file)
         }
         return length
     }
+
+    /**
+     * Drop the cached sizes that [deleted] was part of. A folder's own modification
+     * time does not change when something deeper inside it is deleted.
+     */
+    private suspend fun invalidateCacheAfterDelete(deleted: List<FileModel>) {
+        val dao = directoryCacheDao ?: return
+        val parents = deleted.flatMapTo(HashSet()) { model ->
+            generateSequence(model.file.parentFile) { it.parentFile }.map { it.absolutePath }
+        }
+        parents.forEach { dao.deleteByPath(it) }
+        deleted.filter { it.isDirectory }.forEach { folder ->
+            // Drop the folder's own entry and every descendant's, so
+            // recreated subtrees don't resurrect stale cached sizes.
+            dao.deleteByPath(folder.path)
+            dao.deleteByPathPrefix(folder.path + "/")
+        }
+    }
+
     /**
      * Delete a list of files. Returns the number of successfully deleted files.
      */
@@ -142,18 +172,11 @@ class FileRepository(private val directoryCacheDao: DirectoryCacheDao? = null) {
                     file.delete()
                 }
                 
-                if (success) {
-                    deletedCount++
-                    // Invalidate cache if it was a directory
-                    if (fileModel.isDirectory) {
-                        // Drop the folder's own entry and every descendant's, so
-                        // recreated subtrees don't resurrect stale cached sizes.
-                        directoryCacheDao?.deleteByPath(fileModel.path)
-                        directoryCacheDao?.deleteByPathPrefix(fileModel.path + "/")
-                    }
-                }
+                if (success) deletedCount++
             }
         }
+        // Also after a failure or when the app closes: files may already be gone.
+        withContext(NonCancellable) { invalidateCacheAfterDelete(files) }
         deletedCount
     }
 }

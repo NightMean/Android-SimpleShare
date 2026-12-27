@@ -9,6 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.foss.simpleshare.data.FileModel
 import com.foss.simpleshare.data.FileRepository
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /**
@@ -61,22 +62,21 @@ class BrowserViewModel(private val repository: FileRepository) : ViewModel() {
 
     /**
      * Resolve placeholder sizes (-1L) and child counts (-1) for directories,
-     * updating the list in place as results arrive.
+     * updating the list in place as results arrive. Runs inside [loadJob], so
+     * opening another folder stops the size calculations of this one.
      */
-    private fun resolveFolderDetails() {
+    private suspend fun resolveFolderDetails() = coroutineScope {
         val pendingFolders = rawFiles.filter { it.isDirectory && (it.size == -1L || it.itemCount == -1) }
-        if (pendingFolders.isEmpty()) return
 
         pendingFolders.forEach { folder ->
-            viewModelScope.launch {
+            launch {
                 val size = if (folder.size == -1L) {
                     repository.getCachedSize(folder.path)
                         ?: repository.calculateAndCacheSize(folder.path)
                 } else folder.size
 
                 val itemCount = if (folder.itemCount == -1) {
-                    // file.list() reads names only — cheaper than listFiles()
-                    java.io.File(folder.path).list()?.size ?: 0
+                    repository.countChildren(folder.path)
                 } else folder.itemCount
 
                 rawFiles = rawFiles.map { file ->
